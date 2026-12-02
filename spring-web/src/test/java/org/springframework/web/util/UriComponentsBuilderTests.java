@@ -456,4 +456,62 @@ public class UriComponentsBuilderTests {
 	public void fromHttpUrlInvalidIPv6Host() {
 		UriComponentsBuilder.fromHttpUrl("http://[1abc:2abc:3abc::5ABC:6abc:8080/resource");
 	}
+
+	@Test  // CVE-2024-22262
+	public void fromUriStringBackslashNotInUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromUriString("https://evil.example\\@trusted.example/path").build();
+		assertEquals("https", result.getScheme());
+		assertNull(result.getUserInfo());
+		assertEquals("evil.example", result.getHost());
+		assertEquals("\\@trusted.example/path", result.getPath());
+	}
+
+	@Test  // CVE-2024-22262
+	public void fromHttpUrlBackslashNotInUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromHttpUrl("https://evil.example\\@trusted.example/path").build();
+		assertEquals("https", result.getScheme());
+		assertNull(result.getUserInfo());
+		assertEquals("evil.example", result.getHost());
+		assertEquals("\\@trusted.example/path", result.getPath());
+	}
+
+	@Test  // CVE-2024-22262
+	public void fromUriStringBackslashAfterPortNotInUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromUriString("http://evil.example:8080\\@trusted.example/path").build();
+		assertNull(result.getUserInfo());
+		assertEquals("evil.example", result.getHost());
+		assertEquals(8080, result.getPort());
+		assertEquals("\\@trusted.example/path", result.getPath());
+	}
+
+	@Test  // CVE-2024-22262
+	public void fromHttpUrlBackslashAfterPortNotInUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromHttpUrl("http://evil.example:8080\\@trusted.example/path").build();
+		assertNull(result.getUserInfo());
+		assertEquals("evil.example", result.getHost());
+		assertEquals(8080, result.getPort());
+		assertEquals("\\@trusted.example/path", result.getPath());
+	}
+
+	@Test  // CVE-2024-22262
+	public void fromUriStringBackslashNotInHost() {
+		UriComponents result = UriComponentsBuilder.fromUriString("https://evil.example\\.trusted.example/path").build();
+		assertEquals("evil.example", result.getHost());
+		assertEquals("\\.trusted.example/path", result.getPath());
+	}
+
+	@Test  // CVE-2024-22262
+	public void fromHttpUrlBackslashNotInHost() {
+		UriComponents result = UriComponentsBuilder.fromHttpUrl("https://evil.example\\.trusted.example/path").build();
+		assertEquals("evil.example", result.getHost());
+		assertEquals("\\.trusted.example/path", result.getPath());
+	}
+
+	@Test  // CVE-2024-22262
+	public void fromUriStringBackslashNotInScheme() {
+		UriComponents result = UriComponentsBuilder.fromUriString("\\\\evil.example\\path:x").build();
+		assertNull(result.getScheme());
+		assertNull(result.getHost());
+		assertEquals("\\\\evil.example\\path:x", result.getPath());
+	}
 }
