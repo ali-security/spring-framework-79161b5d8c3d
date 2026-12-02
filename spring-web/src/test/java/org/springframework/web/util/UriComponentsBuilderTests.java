@@ -361,4 +361,35 @@ public class UriComponentsBuilderTests {
 		assertThat(components.getFragment(), is(nullValue()));
 		assertThat(components.toString(), equalTo("/example"));
 	}
+
+	@Test  // CVE-2024-22243
+	public void fromUriStringQueryDelimiterNotInUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromUriString("http://evil.example?@trusted.example/path").build();
+		assertEquals("evil.example", result.getHost());
+		assertNull(result.getUserInfo());
+		assertEquals("@trusted.example/path", result.getQuery());
+	}
+
+	@Test  // CVE-2024-22243
+	public void fromUriStringFragmentDelimiterNotInUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromUriString("http://evil.example#@trusted.example/path").build();
+		assertEquals("evil.example", result.getHost());
+		assertNull(result.getUserInfo());
+		assertEquals("@trusted.example/path", result.getFragment());
+	}
+
+	@Test  // CVE-2024-22243
+	public void fromHttpUrlQueryDelimiterNotInUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromHttpUrl("http://evil.example?@trusted.example/path").build();
+		assertEquals("evil.example", result.getHost());
+		assertNull(result.getUserInfo());
+	}
+
+	@Test  // CVE-2024-22243
+	public void fromUriStringUserInfoStillParsed() {
+		UriComponents result = UriComponentsBuilder.fromUriString("http://user:pwd@example.com:8080/path?q=1#frag").build();
+		assertEquals("user:pwd", result.getUserInfo());
+		assertEquals("example.com", result.getHost());
+		assertEquals(8080, result.getPort());
+	}
 }
