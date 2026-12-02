@@ -392,4 +392,68 @@ public class UriComponentsBuilderTests {
 		assertEquals("example.com", result.getHost());
 		assertEquals(8080, result.getPort());
 	}
+
+	@Test  // CVE-2024-22259
+	public void fromUriStringLastAtSignDelimitsUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromUriString("http://user@trusted.example@evil.example/path").build();
+		assertEquals("http", result.getScheme());
+		assertEquals("user@trusted.example", result.getUserInfo());
+		assertEquals("evil.example", result.getHost());
+		assertEquals("/path", result.getPath());
+	}
+
+	@Test  // CVE-2024-22259
+	public void fromHttpUrlLastAtSignDelimitsUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromHttpUrl("http://user@trusted.example@evil.example/path").build();
+		assertEquals("http", result.getScheme());
+		assertEquals("user@trusted.example", result.getUserInfo());
+		assertEquals("evil.example", result.getHost());
+		assertEquals("/path", result.getPath());
+	}
+
+	@Test  // CVE-2024-22259
+	public void fromUriStringEncodedAtSignInUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromUriString("http://user%40name@example.com/resource").build();
+		assertEquals("user%40name", result.getUserInfo());
+		assertEquals("example.com", result.getHost());
+		assertEquals("/resource", result.getPath());
+	}
+
+	@Test  // CVE-2024-22259
+	public void fromHttpUrlEncodedAtSignInUserInfo() {
+		UriComponents result = UriComponentsBuilder.fromHttpUrl("http://user%40name@example.com/resource").build();
+		assertEquals("user%40name", result.getUserInfo());
+		assertEquals("example.com", result.getHost());
+		assertEquals("/resource", result.getPath());
+	}
+
+	@Test(expected = IllegalArgumentException.class)  // CVE-2024-22259
+	public void fromUriStringEmptyHttpHost() {
+		UriComponentsBuilder.fromUriString("http://:8080/resource");
+	}
+
+	@Test(expected = IllegalArgumentException.class)  // CVE-2024-22259
+	public void fromHttpUrlEmptyHost() {
+		UriComponentsBuilder.fromHttpUrl("http://:8080/resource");
+	}
+
+	@Test(expected = IllegalArgumentException.class)  // CVE-2024-22259
+	public void fromUriStringHttpUrlWithoutAuthorityHost() {
+		UriComponentsBuilder.fromUriString("https:///evil.example/path");
+	}
+
+	@Test(expected = IllegalArgumentException.class)  // CVE-2024-22259
+	public void fromHttpUrlWithoutAuthorityHost() {
+		UriComponentsBuilder.fromHttpUrl("https:///evil.example/path");
+	}
+
+	@Test(expected = IllegalArgumentException.class)  // CVE-2024-22259
+	public void fromUriStringInvalidIPv6Host() {
+		UriComponentsBuilder.fromUriString("http://[1abc:2abc:3abc::5ABC:6abc:8080/resource");
+	}
+
+	@Test(expected = IllegalArgumentException.class)  // CVE-2024-22259
+	public void fromHttpUrlInvalidIPv6Host() {
+		UriComponentsBuilder.fromHttpUrl("http://[1abc:2abc:3abc::5ABC:6abc:8080/resource");
+	}
 }
