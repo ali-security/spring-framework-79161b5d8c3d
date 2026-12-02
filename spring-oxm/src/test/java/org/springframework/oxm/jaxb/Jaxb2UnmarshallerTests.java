@@ -16,14 +16,18 @@
 
 package org.springframework.oxm.jaxb;
 
+import java.io.File;
 import java.io.StringReader;
 
 import javax.activation.DataHandler;
 import javax.activation.FileDataSource;
 import javax.xml.bind.JAXBElement;
+import javax.xml.bind.annotation.XmlElement;
+import javax.xml.bind.annotation.XmlRootElement;
 import javax.xml.stream.XMLInputFactory;
 import javax.xml.stream.XMLStreamReader;
 import javax.xml.transform.Source;
+import javax.xml.transform.sax.SAXSource;
 import javax.xml.transform.stream.StreamSource;
 
 import org.junit.Test;
@@ -34,7 +38,9 @@ import org.springframework.oxm.Unmarshaller;
 import org.springframework.oxm.jaxb.test.FlightType;
 import org.springframework.oxm.jaxb.test.Flights;
 import org.springframework.oxm.mime.MimeContainer;
+import org.springframework.util.FileCopyUtils;
 import org.springframework.util.xml.StaxUtils;
+import org.xml.sax.InputSource;
 
 import static org.junit.Assert.*;
 import static org.mockito.BDDMockito.*;
@@ -115,5 +121,38 @@ public class Jaxb2UnmarshallerTests extends AbstractUnmarshallerTests {
 		testFlight(flight);
 	}
 
+	@Test
+	public void unmarshalExternalEntityNotResolved() throws Exception {
+		File external = File.createTempFile("external", ".txt");
+		external.deleteOnExit();
+		FileCopyUtils.copy("Foo Bar".getBytes("UTF-8"), external);
+		String content = "<!DOCTYPE root [" +
+				"  <!ELEMENT external ANY >\n" +
+				"  <!ENTITY ext SYSTEM \"" + external.toURI() + "\" >]>" +
+				"  <externalEntityHolder><external>&ext;</external></externalEntityHolder>";
+
+		Jaxb2Marshaller marshaller = new Jaxb2Marshaller();
+		marshaller.setClassesToBeBound(ExternalEntityHolder.class);
+		marshaller.afterPropertiesSet();
+
+		ExternalEntityHolder result = (ExternalEntityHolder) marshaller.unmarshal(
+				new StreamSource(new StringReader(content)));
+		assertFalse("External entity resolved from StreamSource",
+				result.external != null && result.external.contains("Foo Bar"));
+
+		result = (ExternalEntityHolder) marshaller.unmarshal(
+				new SAXSource(new InputSource(new StringReader(content))));
+		assertFalse("External entity resolved from SAXSource",
+				result.external != null && result.external.contains("Foo Bar"));
+	}
+
+
+	@XmlRootElement
+	public static class ExternalEntityHolder {
+
+		@XmlElement(required = false)
+		public String external;
+
+	}
 
 }
