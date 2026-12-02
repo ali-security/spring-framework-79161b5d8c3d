@@ -1,5 +1,5 @@
 /*
- * Copyright 2002-2014 the original author or authors.
+ * Copyright 2002-2015 the original author or authors.
  *
  * Licensed under the Apache License, Version 2.0 (the "License");
  * you may not use this file except in compliance with the License.
@@ -224,23 +224,26 @@ public class CastorUnmarshallerTests extends AbstractUnmarshallerTests {
 			}
 		};
 
-		// 1. external-general-entities disabled (default)
+		// 1. external-general-entities and dtd support disabled (default)
 
 		marshaller.unmarshal(new StreamSource("1"));
 		assertNotNull(result.get());
+		assertEquals(true, result.get().getFeature("http://apache.org/xml/features/disallow-doctype-decl"));
 		assertEquals(false, result.get().getFeature("http://xml.org/sax/features/external-general-entities"));
 
-		// 2. external-general-entities disabled (default)
+		// 2. external-general-entities and dtd support enabled
 
 		result.set(null);
+		marshaller.setSupportDtd(true);
 		marshaller.setProcessExternalEntities(true);
 		marshaller.unmarshal(new StreamSource("1"));
 		assertNotNull(result.get());
+		assertEquals(false, result.get().getFeature("http://apache.org/xml/features/disallow-doctype-decl"));
 		assertEquals(true, result.get().getFeature("http://xml.org/sax/features/external-general-entities"));
 	}
 
 	@Test
-	public void unmarshalSaxSourceExternalEntities() throws Exception {
+	public void unmarshalSaxSourceWithXmlOptions() throws Exception {
 
 		final AtomicReference<XMLReader> result = new AtomicReference<XMLReader>();
 		CastorMarshaller marshaller = new CastorMarshaller() {
@@ -251,18 +254,21 @@ public class CastorUnmarshallerTests extends AbstractUnmarshallerTests {
 			}
 		};
 
-		// 1. external-general-entities disabled (default)
+		// 1. external-general-entities and dtd support disabled (default)
 
 		marshaller.unmarshal(new SAXSource(new InputSource("1")));
 		assertNotNull(result.get());
+		assertEquals(true, result.get().getFeature("http://apache.org/xml/features/disallow-doctype-decl"));
 		assertEquals(false, result.get().getFeature("http://xml.org/sax/features/external-general-entities"));
 
-		// 2. external-general-entities disabled (default)
+		// 2. external-general-entities and dtd support enabled
 
 		result.set(null);
+		marshaller.setSupportDtd(true);
 		marshaller.setProcessExternalEntities(true);
 		marshaller.unmarshal(new SAXSource(new InputSource("1")));
 		assertNotNull(result.get());
+		assertEquals(false, result.get().getFeature("http://apache.org/xml/features/disallow-doctype-decl"));
 		assertEquals(true, result.get().getFeature("http://xml.org/sax/features/external-general-entities"));
 	}
 
@@ -295,6 +301,7 @@ public class CastorUnmarshallerTests extends AbstractUnmarshallerTests {
 			}
 		};
 
+		marshaller.setSupportDtd(true);
 		marshaller.unmarshal(new SAXSource(new InputSource(new StringReader(content))));
 		assertFalse("External entity resolved from SAXSource", text.toString().contains("Foo Bar"));
 
@@ -334,6 +341,7 @@ public class CastorUnmarshallerTests extends AbstractUnmarshallerTests {
 			}
 		};
 
+		marshaller.setSupportDtd(true);
 		for (String content : new String[] {externalDtd, externalParameterEntity}) {
 			text.setLength(0);
 			marshaller.unmarshal(new SAXSource(new InputSource(new StringReader(content))));
@@ -342,6 +350,63 @@ public class CastorUnmarshallerTests extends AbstractUnmarshallerTests {
 			text.setLength(0);
 			marshaller.unmarshal(new StreamSource(new StringReader(content)));
 			assertEquals("1", text.toString());
+		}
+	}
+
+	@Test
+	public void unmarshalXmlBombDtdDisallowed() throws Exception {
+		// https://en.wikipedia.org/wiki/Billion_laughs
+		String content = "<?xml version=\"1.0\"?>\n" +
+				"<!DOCTYPE lolz [\n" +
+				" <!ENTITY lol \"lol\">\n" +
+				" <!ELEMENT lolz (#PCDATA)>\n" +
+				" <!ENTITY lol1 \"&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;\">\n" +
+				" <!ENTITY lol2 \"&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;\">\n" +
+				" <!ENTITY lol3 \"&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;\">\n" +
+				" <!ENTITY lol4 \"&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;\">\n" +
+				" <!ENTITY lol5 \"&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;\">\n" +
+				" <!ENTITY lol6 \"&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;\">\n" +
+				" <!ENTITY lol7 \"&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;\">\n" +
+				" <!ENTITY lol8 \"&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;\">\n" +
+				" <!ENTITY lol9 \"&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;\">\n" +
+				"]>\n" +
+				"<lolz>&lol9;</lolz>";
+
+		final StringBuilder text = new StringBuilder();
+		CastorMarshaller marshaller = new CastorMarshaller() {
+			@Override
+			protected Object unmarshalSaxReader(XMLReader xmlReader, InputSource inputSource) throws IOException {
+				xmlReader.setContentHandler(new DefaultHandler() {
+					@Override
+					public void characters(char[] ch, int start, int length) {
+						text.append(ch, start, length);
+					}
+				});
+				try {
+					xmlReader.parse(inputSource);
+				}
+				catch (SAXException ex) {
+					throw new IllegalStateException(ex);
+				}
+				return null;
+			}
+		};
+
+		try {
+			marshaller.unmarshal(new SAXSource(new InputSource(new StringReader(content))));
+			fail("DOCTYPE must be disallowed for SAXSource, but parsed " + text.length() + " chars");
+		}
+		catch (IllegalStateException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("DOCTYPE"));
+		}
+
+		text.setLength(0);
+		try {
+			marshaller.unmarshal(new StreamSource(new StringReader(content)));
+			fail("DOCTYPE must be disallowed for StreamSource, but parsed " + text.length() + " chars");
+		}
+		catch (IllegalStateException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("DOCTYPE"));
 		}
 	}
 

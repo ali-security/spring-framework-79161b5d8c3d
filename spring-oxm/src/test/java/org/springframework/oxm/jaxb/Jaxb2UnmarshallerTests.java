@@ -35,6 +35,7 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.core.io.Resource;
 import org.springframework.oxm.AbstractUnmarshallerTests;
 import org.springframework.oxm.Unmarshaller;
+import org.springframework.oxm.XmlMappingException;
 import org.springframework.oxm.jaxb.test.FlightType;
 import org.springframework.oxm.jaxb.test.Flights;
 import org.springframework.oxm.mime.MimeContainer;
@@ -133,6 +134,7 @@ public class Jaxb2UnmarshallerTests extends AbstractUnmarshallerTests {
 
 		Jaxb2Marshaller marshaller = new Jaxb2Marshaller();
 		marshaller.setClassesToBeBound(ExternalEntityHolder.class);
+		marshaller.setSupportDtd(true);
 		marshaller.afterPropertiesSet();
 
 		ExternalEntityHolder result = (ExternalEntityHolder) marshaller.unmarshal(
@@ -161,6 +163,7 @@ public class Jaxb2UnmarshallerTests extends AbstractUnmarshallerTests {
 
 		Jaxb2Marshaller marshaller = new Jaxb2Marshaller();
 		marshaller.setClassesToBeBound(ExternalEntityHolder.class);
+		marshaller.setSupportDtd(true);
 		marshaller.afterPropertiesSet();
 
 		for (String content : new String[] {externalDtd, externalParameterEntity}) {
@@ -171,6 +174,46 @@ public class Jaxb2UnmarshallerTests extends AbstractUnmarshallerTests {
 			result = (ExternalEntityHolder) marshaller.unmarshal(
 					new SAXSource(new InputSource(new StringReader(content))));
 			assertEquals("1", result.external);
+		}
+	}
+
+	@Test
+	public void unmarshalXmlBombDtdDisallowed() throws Exception {
+		// https://en.wikipedia.org/wiki/Billion_laughs
+		String content = "<?xml version=\"1.0\"?>\n" +
+				"<!DOCTYPE lolz [\n" +
+				" <!ENTITY lol \"lol\">\n" +
+				" <!ELEMENT lolz (#PCDATA)>\n" +
+				" <!ENTITY lol1 \"&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;&lol;\">\n" +
+				" <!ENTITY lol2 \"&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;&lol1;\">\n" +
+				" <!ENTITY lol3 \"&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;&lol2;\">\n" +
+				" <!ENTITY lol4 \"&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;&lol3;\">\n" +
+				" <!ENTITY lol5 \"&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;&lol4;\">\n" +
+				" <!ENTITY lol6 \"&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;&lol5;\">\n" +
+				" <!ENTITY lol7 \"&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;&lol6;\">\n" +
+				" <!ENTITY lol8 \"&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;&lol7;\">\n" +
+				" <!ENTITY lol9 \"&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;&lol8;\">\n" +
+				"]>\n" +
+				"<externalEntityHolder><external>&lol9;</external></externalEntityHolder>";
+
+		Jaxb2Marshaller marshaller = new Jaxb2Marshaller();
+		marshaller.setClassesToBeBound(ExternalEntityHolder.class);
+		marshaller.afterPropertiesSet();
+
+		try {
+			marshaller.unmarshal(new StreamSource(new StringReader(content)));
+			fail("DOCTYPE must be disallowed for StreamSource");
+		}
+		catch (XmlMappingException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("DOCTYPE"));
+		}
+
+		try {
+			marshaller.unmarshal(new SAXSource(new InputSource(new StringReader(content))));
+			fail("DOCTYPE must be disallowed for SAXSource");
+		}
+		catch (XmlMappingException ex) {
+			assertTrue(ex.getMessage(), ex.getMessage().contains("DOCTYPE"));
 		}
 	}
 
