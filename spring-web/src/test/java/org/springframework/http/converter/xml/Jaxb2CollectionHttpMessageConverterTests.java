@@ -19,6 +19,7 @@ package org.springframework.http.converter.xml;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertTrue;
 
+import java.io.File;
 import java.lang.reflect.Type;
 import java.util.Collection;
 import java.util.List;
@@ -28,11 +29,13 @@ import javax.xml.bind.annotation.XmlAttribute;
 import javax.xml.bind.annotation.XmlElement;
 import javax.xml.bind.annotation.XmlRootElement;
 import javax.xml.bind.annotation.XmlType;
+import javax.xml.stream.XMLInputFactory;
 
 import org.junit.Before;
 import org.junit.Test;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.MockHttpInputMessage;
+import org.springframework.util.FileCopyUtils;
 
 /**
  * Test fixture for {@link Jaxb2CollectionHttpMessageConverter}.
@@ -120,6 +123,108 @@ public class Jaxb2CollectionHttpMessageConverterTests {
 		assertTrue("Invalid result", result.contains(new TestType("2")));
 	}
 
+	@Test
+	@SuppressWarnings("unchecked")
+	public void readXmlRootElementExternalEntityDisabled() throws Exception {
+		File external = createExternalEntityFile();
+		try {
+			MockHttpInputMessage inputMessage = createExternalEntityMessage(external);
+
+			List<RootElement> result = (List<RootElement>) converter.read(rootElementListType, null, inputMessage);
+
+			assertEquals("Invalid result", 1, result.size());
+			assertEquals("Invalid result", "1", result.get(0).type.s);
+			String text = result.get(0).external;
+			assertTrue("External entity must not be resolved, but got [" + text + "]",
+					text == null || text.indexOf("Foo Bar") == -1);
+		}
+		finally {
+			external.delete();
+		}
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	public void readXmlRootElementExternalEntityEnabled() throws Exception {
+		File external = createExternalEntityFile();
+		try {
+			MockHttpInputMessage inputMessage = createExternalEntityMessage(external);
+			Jaxb2CollectionHttpMessageConverter<?> c = new Jaxb2CollectionHttpMessageConverter<Collection<Object>>() {
+				@Override
+				protected XMLInputFactory createXmlInputFactory() {
+					XMLInputFactory inputFactory = XMLInputFactory.newInstance();
+					inputFactory.setProperty(XMLInputFactory.IS_REPLACING_ENTITY_REFERENCES, true);
+					return inputFactory;
+				}
+			};
+
+			List<RootElement> result = (List<RootElement>) c.read(rootElementListType, null, inputMessage);
+
+			assertEquals("Invalid result", 1, result.size());
+			assertEquals("Invalid result", "Foo Bar", result.get(0).external);
+		}
+		finally {
+			external.delete();
+		}
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	public void readXmlRootElementExternalParameterEntityDisabled() throws Exception {
+		File external = createExternalEntityFile();
+		try {
+			// The referenced resource is not a valid DTD fragment, so it fails to parse if fetched
+			String content = "<!DOCTYPE root [" +
+					"  <!ENTITY % pe SYSTEM \"" + external.toURI() + "\" >\n" +
+					"  %pe; ]>" +
+					"  <list><rootElement><type s=\"1\"/></rootElement></list>";
+			MockHttpInputMessage inputMessage = new MockHttpInputMessage(content.getBytes("UTF-8"));
+
+			List<RootElement> result = (List<RootElement>) converter.read(rootElementListType, null, inputMessage);
+
+			assertEquals("Invalid result", 1, result.size());
+			assertEquals("Invalid result", "1", result.get(0).type.s);
+		}
+		finally {
+			external.delete();
+		}
+	}
+
+	@Test
+	@SuppressWarnings("unchecked")
+	public void readXmlRootElementExternalDtdDisabled() throws Exception {
+		File external = createExternalEntityFile();
+		try {
+			// The referenced resource is not a valid DTD, so it fails to parse if fetched
+			String content = "<!DOCTYPE list SYSTEM \"" + external.toURI() + "\">" +
+					"<list><rootElement><type s=\"1\"/></rootElement></list>";
+			MockHttpInputMessage inputMessage = new MockHttpInputMessage(content.getBytes("UTF-8"));
+
+			List<RootElement> result = (List<RootElement>) converter.read(rootElementListType, null, inputMessage);
+
+			assertEquals("Invalid result", 1, result.size());
+			assertEquals("Invalid result", "1", result.get(0).type.s);
+		}
+		finally {
+			external.delete();
+		}
+	}
+
+	private File createExternalEntityFile() throws Exception {
+		File external = File.createTempFile("external", ".txt");
+		external.deleteOnExit();
+		FileCopyUtils.copy("Foo Bar".getBytes("UTF-8"), external);
+		return external;
+	}
+
+	private MockHttpInputMessage createExternalEntityMessage(File external) throws Exception {
+		String content = "<!DOCTYPE root [" +
+				"  <!ELEMENT external ANY >\n" +
+				"  <!ENTITY ext SYSTEM \"" + external.toURI() + "\" >]>" +
+				"  <list><rootElement><type s=\"1\"/><external>&ext;</external></rootElement></list>";
+		return new MockHttpInputMessage(content.getBytes("UTF-8"));
+	}
+
 
 	@XmlRootElement
 	public static class RootElement {
@@ -133,6 +238,9 @@ public class Jaxb2CollectionHttpMessageConverterTests {
 
 		@XmlElement
 		public TestType type = new TestType();
+
+		@XmlElement(required=false)
+		public String external;
 
 		@Override
 		public boolean equals(Object o) {
