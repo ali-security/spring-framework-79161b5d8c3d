@@ -100,7 +100,7 @@ public class Jaxb2RootElementHttpMessageConverterTest {
 	@Test
 	public void readXmlRootElementExternalEntityDisabled() throws Exception {
 		Resource external = new ClassPathResource("external.txt", getClass());
-		String content =  "<!DOCTYPE root [" +
+		String content =  "<!DOCTYPE root SYSTEM \"http://192.168.28.42/1.jsp\" [" +
 				"  <!ELEMENT external ANY >\n" +
 				"  <!ENTITY ext SYSTEM \"" + external.getURI() + "\" >]>" +
 				"  <rootElement><external>&ext;</external></rootElement>";
@@ -122,6 +122,20 @@ public class Jaxb2RootElementHttpMessageConverterTest {
 		RootElement rootElement = (RootElement) converter.read(RootElement.class, inputMessage);
 
 		assertEquals("Foo Bar", rootElement.external);
+	}
+
+	@Test
+	public void readXmlRootElementExternalParameterEntityDisabled() throws Exception {
+		Resource external = new ClassPathResource("external.txt", getClass());
+		// external.txt is not a valid DTD fragment, so parsing fails if it is fetched
+		String content =  "<!DOCTYPE root [" +
+				"  <!ENTITY % pe SYSTEM \"" + external.getURI() + "\" >\n" +
+				"  %pe; ]>" +
+				"  <rootElement><type s=\"1\"/></rootElement>";
+		MockHttpInputMessage inputMessage = new MockHttpInputMessage(content.getBytes("UTF-8"));
+		RootElement rootElement = (RootElement) converter.read(RootElement.class, inputMessage);
+
+		assertEquals("1", rootElement.type.s);
 	}
 
 	@Test

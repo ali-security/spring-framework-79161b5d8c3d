@@ -58,14 +58,20 @@ public class SourceHttpMessageConverterTests {
 
 	private String bodyExternal;
 
+	private String bodyExternalParameterEntity;
+
 
 	@Before
 	public void setUp() throws IOException {
 		converter = new SourceHttpMessageConverter<Source>();
 		Resource external = new ClassPathResource("external.txt", getClass());
-		bodyExternal = "<!DOCTYPE root [" +
+		bodyExternal = "<!DOCTYPE root SYSTEM \"http://192.168.28.42/1.jsp\" [" +
 				"  <!ELEMENT root ANY >\n" +
 				"  <!ENTITY ext SYSTEM \"" + external.getURI() + "\" >]><root>&ext;</root>";
+		// external.txt is not a valid DTD fragment, so parsing fails if it is fetched
+		bodyExternalParameterEntity = "<!DOCTYPE root [" +
+				"  <!ENTITY % pe SYSTEM \"" + external.getURI() + "\" >\n" +
+				"  %pe; ]><root>Hello World</root>";
 	}
 
 
@@ -126,6 +132,33 @@ public class SourceHttpMessageConverterTests {
 			}
 		});
 		reader.parse(inputSource);
+	}
+
+	@Test
+	public void readDOMSourceExternalParameterEntity() throws Exception {
+		MockHttpInputMessage inputMessage = new MockHttpInputMessage(bodyExternalParameterEntity.getBytes("UTF-8"));
+		inputMessage.getHeaders().setContentType(new MediaType("application", "xml"));
+		DOMSource result = (DOMSource) converter.read(DOMSource.class, inputMessage);
+		Document document = (Document) result.getNode();
+		assertEquals("Invalid result", "root", document.getDocumentElement().getLocalName());
+		assertEquals("Invalid result", "Hello World", document.getDocumentElement().getTextContent());
+	}
+
+	@Test
+	public void readSAXSourceExternalParameterEntity() throws Exception {
+		MockHttpInputMessage inputMessage = new MockHttpInputMessage(bodyExternalParameterEntity.getBytes("UTF-8"));
+		inputMessage.getHeaders().setContentType(new MediaType("application", "xml"));
+		SAXSource result = (SAXSource) converter.read(SAXSource.class, inputMessage);
+		final StringBuilder text = new StringBuilder();
+		XMLReader reader = result.getXMLReader();
+		reader.setContentHandler(new DefaultHandler() {
+			@Override
+			public void characters(char[] ch, int start, int length) throws SAXException {
+				text.append(ch, start, length);
+			}
+		});
+		reader.parse(result.getInputSource());
+		assertEquals("Invalid result", "Hello World", text.toString());
 	}
 
 	@Test

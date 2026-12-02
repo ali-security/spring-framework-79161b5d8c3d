@@ -146,6 +146,34 @@ public class Jaxb2UnmarshallerTests extends AbstractUnmarshallerTests {
 				result.external != null && result.external.contains("Foo Bar"));
 	}
 
+	@Test
+	public void unmarshalExternalDtdAndParameterEntityNotResolved() throws Exception {
+		// The referenced resource is not a valid DTD, so parsing fails if it is fetched
+		File external = File.createTempFile("external", ".txt");
+		external.deleteOnExit();
+		FileCopyUtils.copy("Foo Bar".getBytes("UTF-8"), external);
+		String externalDtd = "<!DOCTYPE externalEntityHolder SYSTEM \"" + external.toURI() + "\">" +
+				"<externalEntityHolder><external>1</external></externalEntityHolder>";
+		String externalParameterEntity = "<!DOCTYPE externalEntityHolder [" +
+				"  <!ENTITY % pe SYSTEM \"" + external.toURI() + "\" >\n" +
+				"  %pe; ]>" +
+				"<externalEntityHolder><external>1</external></externalEntityHolder>";
+
+		Jaxb2Marshaller marshaller = new Jaxb2Marshaller();
+		marshaller.setClassesToBeBound(ExternalEntityHolder.class);
+		marshaller.afterPropertiesSet();
+
+		for (String content : new String[] {externalDtd, externalParameterEntity}) {
+			ExternalEntityHolder result = (ExternalEntityHolder) marshaller.unmarshal(
+					new StreamSource(new StringReader(content)));
+			assertEquals("1", result.external);
+
+			result = (ExternalEntityHolder) marshaller.unmarshal(
+					new SAXSource(new InputSource(new StringReader(content))));
+			assertEquals("1", result.external);
+		}
+	}
+
 
 	@XmlRootElement
 	public static class ExternalEntityHolder {

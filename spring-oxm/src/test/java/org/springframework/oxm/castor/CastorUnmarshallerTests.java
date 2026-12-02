@@ -303,4 +303,46 @@ public class CastorUnmarshallerTests extends AbstractUnmarshallerTests {
 		assertFalse("External entity resolved from StreamSource", text.toString().contains("Foo Bar"));
 	}
 
+	@Test
+	public void unmarshalExternalDtdAndParameterEntityNotResolved() throws Exception {
+		// The referenced resource is not a valid DTD, so parsing fails if it is fetched
+		File external = File.createTempFile("external", ".txt");
+		external.deleteOnExit();
+		FileCopyUtils.copy("Foo Bar".getBytes("UTF-8"), external);
+		String externalDtd = "<!DOCTYPE root SYSTEM \"" + external.toURI() + "\"><root>1</root>";
+		String externalParameterEntity = "<!DOCTYPE root [" +
+				"  <!ENTITY % pe SYSTEM \"" + external.toURI() + "\" >\n" +
+				"  %pe; ]><root>1</root>";
+
+		final StringBuilder text = new StringBuilder();
+		CastorMarshaller marshaller = new CastorMarshaller() {
+			@Override
+			protected Object unmarshalSaxReader(XMLReader xmlReader, InputSource inputSource) throws IOException {
+				xmlReader.setContentHandler(new DefaultHandler() {
+					@Override
+					public void characters(char[] ch, int start, int length) {
+						text.append(ch, start, length);
+					}
+				});
+				try {
+					xmlReader.parse(inputSource);
+				}
+				catch (SAXException ex) {
+					throw new IllegalStateException(ex);
+				}
+				return null;
+			}
+		};
+
+		for (String content : new String[] {externalDtd, externalParameterEntity}) {
+			text.setLength(0);
+			marshaller.unmarshal(new SAXSource(new InputSource(new StringReader(content))));
+			assertEquals("1", text.toString());
+
+			text.setLength(0);
+			marshaller.unmarshal(new StreamSource(new StringReader(content)));
+			assertEquals("1", text.toString());
+		}
+	}
+
 }
